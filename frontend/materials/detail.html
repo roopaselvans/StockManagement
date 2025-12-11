@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Material Details - Stock Management</title>
+    <link rel="stylesheet" href="/css/main.css">
+    <style>
+        .material-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .stock-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stock-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .stock-card h3 {
+            margin: 0 0 10px 0;
+            color: #666;
+            font-size: 14px;
+        }
+
+        .stock-card .value {
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        .take-out-btn {
+            background: #dc3545;
+            color: white;
+            padding: 15px 30px;
+            font-size: 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+
+        .take-out-btn:hover {
+            background: #c82333;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .tab {
+            padding: 10px 20px;
+            background: white;
+            border: none;
+            border-radius: 4px 4px 0 0;
+            cursor: pointer;
+        }
+
+        .tab.active {
+            background: #007bff;
+            color: white;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <h1>Material Details</h1>
+        <div class="header-actions">
+            <a href="/materials/list.html" class="btn btn-secondary">Back to List</a>
+            <button id="editMaterialBtn" class="btn btn-primary" style="display: none;">Edit</button>
+            <button id="logoutBtn" class="btn btn-secondary">Logout</button>
+        </div>
+    </div>
+
+    <!-- Edit Material Modal -->
+    <div id="editMaterialModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Edit Material</h2>
+                <span class="close" onclick="closeModal('editMaterialModal')">&times;</span>
+            </div>
+            <form id="editMaterialForm">
+                <input type="hidden" name="id" id="editId">
+                <div class="form-group">
+                    <label>Name *</label>
+                    <input type="text" name="name" id="editName" required>
+                </div>
+                <div class="form-group">
+                    <label>Category *</label>
+                    <select name="category" id="editCategory" required>
+                        <option value="raw_materials">Raw Materials</option>
+                        <option value="packaging">Packaging</option>
+                        <option value="finished_goods">Finished Goods</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Unit *</label>
+                    <input type="text" name="unit" id="editUnit" required>
+                </div>
+                <div class="form-group">
+                    <label>Minimum Threshold</label>
+                    <input type="number" name="min_threshold" id="editThreshold" step="0.01" min="0" value="0">
+                </div>
+                <div class="form-group">
+                    <label>Purchase Price</label>
+                    <input type="number" name="purchase_price" id="editPrice" step="0.01" min="0" value="0">
+                </div>
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="container">
+        <div id="loading" style="text-align: center; padding: 40px;">Loading...</div>
+        <div id="content" style="display: none;">
+            <div class="material-header">
+                <h2 id="materialName"></h2>
+                <span id="stockStatus" class="badge"></span>
+            </div>
+
+            <div class="stock-info">
+                <div class="stock-card">
+                    <h3>Current Stock</h3>
+                    <div class="value" id="currentStock"></div>
+                </div>
+                <div class="stock-card">
+                    <h3>Minimum Threshold</h3>
+                    <div class="value" id="minThreshold"></div>
+                </div>
+                <div class="stock-card">
+                    <h3>Category</h3>
+                    <div class="value" id="category"></div>
+                </div>
+                <div class="stock-card">
+                    <h3>Unit</h3>
+                    <div class="value" id="unit"></div>
+                </div>
+            </div>
+
+            <button id="takeOutBtn" class="take-out-btn">Take-Out Stock</button>
+
+            <div class="tabs">
+                <button class="tab active" onclick="showTab('movements')">Movements</button>
+                <button class="tab" onclick="showTab('verifications')">Verifications</button>
+            </div>
+
+            <div id="movementsTab" class="tab-content active">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Quantity</th>
+                            <th>Reason</th>
+                            <th>Reference</th>
+                            <th>Created By</th>
+                        </tr>
+                    </thead>
+                    <tbody id="movementsBody">
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="verificationsTab" class="tab-content">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Verified Quantity</th>
+                            <th>Employee</th>
+                            <th>Employee ID</th>
+                            <th>Discrepancy</th>
+                            <th>Remarks</th>
+                            <th class="admin-only-col" style="display: none;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="verificationsBody">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Take-Out Modal -->
+    <div id="takeOutModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Take-Out Stock</h2>
+                <span class="close" onclick="closeModal('takeOutModal')">&times;</span>
+            </div>
+            <form id="takeOutForm">
+                <div class="form-group">
+                    <label>Available Stock</label>
+                    <input type="text" id="availableStock" readonly style="background: #f5f5f5;">
+                </div>
+                <div class="form-group">
+                    <label>Quantity to Take Out *</label>
+                    <input type="number" name="quantity" step="0.01" min="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label>Purpose *</label>
+                    <select name="purpose" required>
+                        <option value="">Select Purpose</option>
+                        <option value="operation">Operation</option>
+                        <option value="preparation">Preparation</option>
+                        <option value="production">Production</option>
+                        <option value="dispatch">Dispatch</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Reference Note (Optional)</label>
+                    <textarea name="reference" rows="3"></textarea>
+                </div>
+                <div id="takeOutError" class="error-message" style="display: none;"></div>
+                <button type="submit" class="btn btn-primary">Take Out</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module">
+        import auth from '/js/auth.js';
+        import api from '/js/api.js';
+        import { showTakeOutModal, handleTakeOut } from '/js/takeout.js';
+
+        auth.requireAuth();
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const materialId = urlParams.get('id');
+
+        if (!materialId) {
+            window.location.href = '/materials/list.html';
+        }
+
+        let material = null;
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            auth.logout();
+        });
+
+        (async function init() {
+            auth.requireAuth();
+            try {
+                await auth.getCurrentUser();
+            } catch (e) {
+                console.error('Failed to load user', e);
+            }
+
+            // Show edit button for admin
+            if (auth.isAdmin()) {
+                document.getElementById('editMaterialBtn').style.display = 'block';
+                document.querySelectorAll('.admin-only-col').forEach(el => el.style.display = 'table-cell');
+            }
+
+            loadMaterial();
+        })();
+
+        document.getElementById('editMaterialBtn').addEventListener('click', () => {
+            if (!material) return;
+            document.getElementById('editId').value = material.id;
+            document.getElementById('editName').value = material.name;
+            document.getElementById('editCategory').value = material.category;
+            document.getElementById('editUnit').value = material.unit;
+            document.getElementById('editThreshold').value = material.min_threshold;
+            document.getElementById('editPrice').value = material.purchase_price || 0;
+            document.getElementById('editMaterialModal').style.display = 'block';
+        });
+
+        document.getElementById('editMaterialForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                const updated = await api.put(`/materials/${data.id}`, data);
+                material = updated;
+                renderMaterial();
+                closeModal('editMaterialModal');
+                showToast('Material updated successfully');
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        async function loadMaterial() {
+            try {
+                material = await api.get(`/materials/${materialId}`);
+                renderMaterial();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        }
+
+        function renderMaterial() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('content').style.display = 'block';
+
+            document.getElementById('materialName').textContent = material.name;
+            document.getElementById('currentStock').textContent = material.current_balance;
+            document.getElementById('minThreshold').textContent = material.min_threshold;
+            document.getElementById('category').textContent = formatCategory(material.category);
+            document.getElementById('unit').textContent = material.unit;
+
+            // Stock status
+            const status = getStockStatus(material);
+            const statusBadge = document.getElementById('stockStatus');
+            statusBadge.textContent = status.text;
+            statusBadge.className = `badge ${status.badge}`;
+
+            // Render movements
+            renderMovements(material.movements || []);
+            renderVerifications(material.verifications || []);
+        }
+
+        function renderMovements(movements) {
+            const tbody = document.getElementById('movementsBody');
+            if (movements.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">No movements found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = movements.map(m => `
+                <tr>
+                    <td>${new Date(m.created_at).toLocaleString()}</td>
+                    <td><span class="badge ${m.type === 'in' ? 'badge-success' : m.type === 'out' ? 'badge-danger' : 'badge-warning'}">${m.type.toUpperCase()}</span></td>
+                    <td>${m.quantity} ${material.unit}</td>
+                    <td>${m.reason}</td>
+                    <td>${m.reference || '-'}</td>
+                    <td>${m.created_by_name || '-'}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderVerifications(verifications) {
+            const tbody = document.getElementById('verificationsBody');
+            if (verifications.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">No verifications found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = verifications.map(v => `
+                <tr>
+                    <td>${new Date(v.created_at).toLocaleString()}</td>
+                    <td>${v.verified_quantity} ${material.unit}</td>
+                    <td>${v.employee_name}</td>
+                    <td>${v.employee_id}</td>
+                    <td>${v.discrepancy !== 0 ? `<span class="${v.discrepancy > 0 ? 'stock-normal' : 'stock-danger'}">${v.discrepancy > 0 ? '+' : ''}${v.discrepancy}</span>` : '0'}</td>
+                    <td>${v.remarks || '-'}</td>
+                    ${auth.isAdmin() ? `<td><button onclick="deleteVerification(${v.id})" class="btn btn-danger" style="padding: 2px 8px; font-size: 11px;">Delete</button></td>` : ''}
+                </tr>
+            `).join('');
+        }
+
+        function getStockStatus(material) {
+            if (material.current_balance === 0) {
+                return { badge: 'badge-danger', text: 'Out of Stock' };
+            } else if (material.current_balance <= material.min_threshold) {
+                return { badge: 'badge-warning', text: 'Low Stock' };
+            }
+            return { badge: 'badge-success', text: 'In Stock' };
+        }
+
+        function formatCategory(category) {
+            return category.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        }
+
+        function showTab(tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+
+            event.target.classList.add('active');
+            document.getElementById(`${tabName}Tab`).classList.add('active');
+        }
+
+        window.showTab = showTab;
+
+        // Take-out button
+        document.getElementById('takeOutBtn').addEventListener('click', () => {
+            showTakeOutModal(material);
+        });
+
+        // Take-out form
+        document.getElementById('takeOutForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errorDiv = document.getElementById('takeOutError');
+            errorDiv.style.display = 'none';
+
+            const formData = new FormData(e.target);
+            const quantity = parseFloat(formData.get('quantity'));
+            const purpose = formData.get('purpose');
+            const reference = formData.get('reference');
+
+            try {
+                const updated = await handleTakeOut(materialId, {
+                    quantity,
+                    purpose,
+                    reference
+                });
+
+                material = updated;
+                renderMaterial();
+                closeModal('takeOutModal');
+                e.target.reset();
+                showToast('Stock taken out successfully');
+            } catch (error) {
+                errorDiv.textContent = error.message || 'Failed to take out stock';
+                errorDiv.style.display = 'block';
+            }
+        });
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        window.deleteVerification = async function (id) {
+            if (!confirm('Are you sure you want to delete this verification record? This will NOT revert any stock adjustments.')) return;
+
+            try {
+                await api.delete(`/verifications/${id}`);
+                showToast('Verification deleted successfully');
+                loadMaterial(); // Reload to refresh list
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        };
+
+        window.closeModal = closeModal;
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type} show`;
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // Initial load
+        // Initial load handled in init()
+    </script>
+</body>
+
+</html>

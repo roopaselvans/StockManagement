@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Materials - Stock Management</title>
+    <link rel="stylesheet" href="/css/main.css">
+    <style>
+        .filters {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .filters input,
+        .filters select {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+
+        .actions-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <h1>Material Management</h1>
+        <div class="header-actions">
+            <a href="/dashboard.html" class="btn btn-secondary">Dashboard</a>
+            <button id="logoutBtn" class="btn btn-secondary">Logout</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="actions-bar">
+            <h2>Materials</h2>
+            <div id="addButtons" style="display: none; gap: 10px;">
+                <button onclick="openAddModal('raw_materials')" class="btn btn-primary">Add Raw Material</button>
+                <button onclick="openAddModal('packaging')" class="btn btn-primary">Add Packaging</button>
+                <button onclick="openAddModal('finished_goods')" class="btn btn-primary">Add Finished Good</button>
+                <button onclick="openAddModal('other')" class="btn btn-primary">Add Other Goods</button>
+            </div>
+        </div>
+
+        <div class="filters">
+            <input type="text" id="searchInput" placeholder="Search materials..." style="flex: 1; min-width: 200px;">
+            <select id="categoryFilter">
+                <option value="">All Categories</option>
+                <option value="raw_materials">Raw Materials</option>
+                <option value="packaging">Packaging</option>
+                <option value="finished_goods">Finished Goods</option>
+                <option value="other">Other</option>
+            </select>
+        </div>
+
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Current Stock</th>
+                    <th>Unit</th>
+                    <th>Min Threshold</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="materialsTableBody">
+                <tr>
+                    <td colspan="8" style="text-align: center;">Loading...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Add Material Modal -->
+    <div id="addMaterialModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Add Material</h2>
+                <span class="close" onclick="closeModal('addMaterialModal')">&times;</span>
+            </div>
+            <form id="addMaterialForm">
+                <div class="form-group">
+                    <label>Category *</label>
+                    <select name="category" id="addCategory" required onchange="updateFormFields('add')">
+                        <option value="raw_materials">Raw Materials</option>
+                        <option value="packaging">Packaging</option>
+                        <option value="finished_goods">Finished Goods</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Name/Product Name *</label>
+                    <input type="text" name="name" required>
+                </div>
+
+                <!-- Variable Fields -->
+                <div class="form-group field-type-size" style="display:none">
+                    <label>Type / Size</label>
+                    <input type="text" name="type_size">
+                </div>
+                <div class="form-group field-variant" style="display:none">
+                    <label>Variant</label>
+                    <input type="text" name="variant">
+                </div>
+
+                <div class="form-group">
+                    <label>Unit * (Kg/Ltr/Nos)</label>
+                    <input type="text" name="unit" required>
+                </div>
+
+                <div class="form-group field-opening-stock">
+                    <label>Opening Stock</label>
+                    <input type="number" name="opening_stock" step="0.01" min="0" value="0">
+                </div>
+
+                <!-- Initial Stock (Current Balance) maps to Opening Stock + Purchases, but typically for new item it IS the opening stock. 
+                     We will keep current_balance hidden and set it equal to opening_stock for simplicity, or let backend handle it.
+                     Actually, backend creates a movement for current_balance. 
+                     Let's use current_balance as 'Initial Stock' in UI but label it Opening Stock? 
+                     No, the requirement has specific 'Opening Stock' field. 
+                     Let's bind 'current_balance' to 'opening_stock' logic or keep them separate?
+                     If I set opening_stock, backend doesn't automatically set current_balance unless I tell it.
+                     New backend 'create' uses 'current_balance' if provided.
+                     I will send opening_stock as current_balance as well if it's a new item. -->
+
+                <div class="form-group field-supplier">
+                    <label>Supplier Name</label>
+                    <input type="text" name="supplier">
+                </div>
+
+                <div class="form-group field-batch">
+                    <label>Batch No</label>
+                    <input type="text" name="batch_no">
+                </div>
+
+                <div class="form-group field-dates">
+                    <label>Expiry Date</label>
+                    <input type="date" name="expiry_date">
+                </div>
+                <div class="form-group field-mfg-date" style="display:none">
+                    <label>Date of Manufacture</label>
+                    <input type="date" name="manufacture_date">
+                </div>
+
+                <div class="form-group">
+                    <label>Minimum Level / Threshold</label>
+                    <input type="number" name="min_threshold" step="0.01" min="0" value="0">
+                </div>
+
+                <div class="form-group field-reorder-level">
+                    <label>Reorder Level (Same as Min Level?)</label>
+                    <!-- Usually Reorder Level > Min Level. Let's just use Min Threshold as Reorder Level for now or add separate if needed. 
+                         The requirement lists "Reorder Level" separately but doesn't map to DB schema explicitly unique from min_threshold. 
+                         I'll assume min_threshold IS the reorder level for now as per previous schema. -->
+                    <span style="font-size: 0.8em; color: #666;">(Using Minimum Threshold)</span>
+                </div>
+
+                <div class="form-group field-price">
+                    <label>Purchase Price / Rate</label>
+                    <input type="number" name="purchase_price" step="0.01" min="0" value="0">
+                </div>
+
+                <div class="form-group field-mrp" style="display:none">
+                    <label>MRP (₹)</label>
+                    <input type="number" name="mrp" step="0.01" min="0">
+                </div>
+
+                <div class="form-group field-location" style="display:none">
+                    <label>Storage Location</label>
+                    <input type="text" name="storage_location">
+                </div>
+
+                <div class="form-group">
+                    <label>Remarks</label>
+                    <textarea name="remarks" rows="2"></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Create</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Material Modal -->
+    <div id="editMaterialModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Edit Material</h2>
+                <span class="close" onclick="closeModal('editMaterialModal')">&times;</span>
+            </div>
+            <form id="editMaterialForm">
+                <input type="hidden" name="id" id="editId">
+                <div class="form-group">
+                    <label>Category *</label>
+                    <select name="category" id="editCategory" required onchange="updateFormFields('edit')">
+                        <option value="raw_materials">Raw Materials</option>
+                        <option value="packaging">Packaging</option>
+                        <option value="finished_goods">Finished Goods</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Name *</label>
+                    <input type="text" name="name" id="editName" required>
+                </div>
+
+                <!-- Variable Fields -->
+                <div class="form-group field-type-size" style="display:none">
+                    <label>Type / Size</label>
+                    <input type="text" name="type_size" id="editTypeSize">
+                </div>
+                <div class="form-group field-variant" style="display:none">
+                    <label>Variant</label>
+                    <input type="text" name="variant" id="editVariant">
+                </div>
+
+                <div class="form-group">
+                    <label>Unit *</label>
+                    <input type="text" name="unit" id="editUnit" required>
+                </div>
+
+                <div class="form-group field-opening-stock">
+                    <label>Opening Stock</label>
+                    <input type="number" name="opening_stock" id="editOpeningStock" step="0.01" min="0">
+                </div>
+
+                <div class="form-group field-supplier">
+                    <label>Supplier Name</label>
+                    <input type="text" name="supplier" id="editSupplier">
+                </div>
+
+                <div class="form-group field-batch">
+                    <label>Batch No</label>
+                    <input type="text" name="batch_no" id="editBatchNo">
+                </div>
+
+                <div class="form-group field-dates">
+                    <label>Expiry Date</label>
+                    <input type="date" name="expiry_date" id="editExpiryDate">
+                </div>
+                <div class="form-group field-mfg-date" style="display:none">
+                    <label>Date of Manufacture</label>
+                    <input type="date" name="manufacture_date" id="editMfgDate">
+                </div>
+
+                <div class="form-group">
+                    <label>Minimum Threshold</label>
+                    <input type="number" name="min_threshold" id="editThreshold" step="0.01" min="0" value="0">
+                </div>
+                <div class="form-group field-price">
+                    <label>Purchase Price</label>
+                    <input type="number" name="purchase_price" id="editPrice" step="0.01" min="0" value="0">
+                </div>
+                <div class="form-group field-mrp" style="display:none">
+                    <label>MRP (₹)</label>
+                    <input type="number" name="mrp" id="editMrp" step="0.01" min="0">
+                </div>
+
+                <div class="form-group field-location" style="display:none">
+                    <label>Storage Location</label>
+                    <input type="text" name="storage_location" id="editLocation">
+                </div>
+
+                <div class="form-group">
+                    <label>Remarks</label>
+                    <textarea name="remarks" id="editRemarks" rows="2"></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Receive Stock Modal -->
+    <div id="receiveStockModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Receive Stock</h2>
+                <span class="close" onclick="closeModal('receiveStockModal')">&times;</span>
+            </div>
+            <form id="receiveStockForm">
+                <input type="hidden" name="id" id="receiveId">
+                <div class="form-group">
+                    <label>Quantity *</label>
+                    <input type="number" name="quantity" required step="0.01" min="0.01">
+                </div>
+                <div class="form-group">
+                    <label>Reason *</label>
+                    <input type="text" name="reason" required value="new_stock">
+                </div>
+                <div class="form-group">
+                    <label>Reference (Optional)</label>
+                    <input type="text" name="reference" placeholder="PO Number, Invoice, etc.">
+                </div>
+                <button type="submit" class="btn btn-primary">Add Stock</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Take Out Modal -->
+    <div id="takeOutModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Take Out Stock</h2>
+                <span class="close" onclick="closeModal('takeOutModal')">&times;</span>
+            </div>
+            <form id="takeOutForm">
+                <input type="hidden" name="id" id="takeOutId">
+                <div class="form-group">
+                    <label>Current Stock</label>
+                    <input type="text" id="availableStock"
+                        style="background: #f8f9fa; border: none; font-weight: bold; font-size: 1.2em;" readonly>
+                </div>
+                <div class="form-group">
+                    <label>Quantity *</label>
+                    <input type="number" name="quantity" required step="0.01" min="0.01">
+                </div>
+                <div class="form-group">
+                    <label>Purpose *</label>
+                    <select name="purpose" required>
+                        <option value="production">Production</option>
+                        <option value="waste">Waste/Damaged</option>
+                        <option value="expired">Expired</option>
+                        <option value="correction">Inventory Correction</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Reference (Optional)</label>
+                    <input type="text" name="reference" placeholder="Order ID, Batch No, etc.">
+                </div>
+                <button type="submit" class="btn btn-primary">Confirm Take Out</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteConfirmModal" class="modal">
+        <div class="modal-content" style="max-width: 400px;">
+            <div class="modal-header">
+                <h2>Confirm Deletion</h2>
+                <span class="close" onclick="closeModal('deleteConfirmModal')">&times;</span>
+            </div>
+            <p>Are you sure you want to delete this material? This action cannot be undone.</p>
+            <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+                <button onclick="closeModal('deleteConfirmModal')" class="btn btn-secondary">Cancel</button>
+                <button id="confirmDeleteBtn" class="btn btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module">
+        import auth from '/js/auth.js';
+        import api from '/js/api.js';
+
+        (async function init() {
+            auth.requireAuth();
+            try {
+                await auth.getCurrentUser();
+            } catch (e) {
+                console.error('Failed to load user', e);
+            }
+
+            // Show/hide add buttons based on role
+            if (auth.isAdmin()) {
+                document.getElementById('addButtons').style.display = 'flex';
+            }
+
+            loadMaterials();
+        })();
+
+        // Filter event listeners
+        document.getElementById('categoryFilter').addEventListener('change', loadMaterials);
+        document.getElementById('searchInput').addEventListener('input', debounce(loadMaterials, 500));
+
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+
+        // Logout
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            auth.logout();
+        });
+
+        let materials = [];
+        let materialToDeleteId = null;
+
+        document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+            if (!materialToDeleteId) return;
+            try {
+                await api.delete(`/materials/${materialToDeleteId}`);
+                showToast('Material deleted successfully');
+                closeModal('deleteConfirmModal');
+                loadMaterials();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        window.openAddModal = function (category) {
+            const form = document.getElementById('addMaterialForm');
+            form.reset();
+            if (category) {
+                form.querySelector('[name="category"]').value = category;
+            }
+            updateFormFields('add');
+            document.getElementById('addMaterialModal').style.display = 'block';
+        };
+        async function loadMaterials() {
+            try {
+                const category = document.getElementById('categoryFilter').value;
+                const search = document.getElementById('searchInput').value;
+
+                const params = new URLSearchParams();
+                if (category) params.append('category', category);
+                if (search) params.append('search', search);
+
+                materials = await api.get(`/materials?${params.toString()}`);
+                renderMaterials();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        }
+
+        // Form Field Visibility Logic
+        window.updateFormFields = function (mode) {
+            const formId = mode === 'add' ? 'addMaterialForm' : 'editMaterialForm';
+            const form = document.getElementById(formId);
+            const category = form.querySelector('[name="category"]').value;
+
+            // Default: hide specific fields
+            form.querySelectorAll('.field-type-size, .field-variant, .field-mfg-date, .field-mrp, .field-location').forEach(el => el.style.display = 'none');
+            // Default: show common specific fields that might be hidden for some
+            form.querySelectorAll('.field-supplier, .field-batch, .field-dates, .field-price, .field-opening-stock').forEach(el => el.style.display = 'block');
+
+            if (category === 'packaging') {
+                form.querySelector('.field-type-size').style.display = 'block';
+                form.querySelector('.field-batch').style.display = 'none'; // Not in packaging req
+                form.querySelector('.field-dates').style.display = 'none'; // Not in packaging req
+                form.querySelector('.field-price').style.display = 'none'; // Not explicitly asked but usually needed? checking requirements... "Purchased Qty" is there so price? 
+                // Req: S.No, Material Name, Type / Size, Unit, Opening Stock, Purchased Qty, Used Qty, Balance (Auto), Supplier, Reorder Level, Remarks
+                // Doesn't ask for Price, Batch, Expiry.
+            } else if (category === 'finished_goods') {
+                form.querySelector('.field-variant').style.display = 'block';
+                form.querySelector('.field-mfg-date').style.display = 'block';
+                form.querySelector('.field-mrp').style.display = 'block';
+                form.querySelector('.field-location').style.display = 'block';
+
+                // Hide unnecessary for Finished Goods
+                form.querySelector('.field-supplier').style.display = 'none'; // Usually internal
+                form.querySelector('.field-dates').style.display = 'none'; // Uses MFG date
+                form.querySelector('.field-price').style.display = 'none'; // Uses MRP
+            }
+        };
+
+        function getColumns(category) {
+            const common = [
+                { header: 'ID', key: 'id' },
+                { header: 'Name', key: 'name' }
+            ];
+
+            if (category === 'packaging') {
+                return [
+                    { header: 'S.No', key: 'id' },
+                    { header: 'Material Name', key: 'name' },
+                    { header: 'Type / Size', key: 'type_size' },
+                    { header: 'Unit', key: 'unit' },
+                    { header: 'Opening Stock', key: 'opening_stock' },
+                    { header: 'Purchased Qty', key: 'purchased_qty' },
+                    { header: 'Used Qty', key: 'used_qty' },
+                    { header: 'Balance', key: 'current_balance' },
+                    { header: 'Supplier', key: 'supplier' },
+                    { header: 'Reorder Level', key: 'min_threshold' },
+                    { header: 'Remarks', key: 'remarks' },
+                    { header: 'Actions', key: 'actions' }
+                ];
+            } else if (category === 'finished_goods') {
+                return [
+                    { header: 'S.No', key: 'id' },
+                    { header: 'Product Name', key: 'name' },
+                    { header: 'Variant', key: 'variant' },
+                    { header: 'Batch No', key: 'batch_no' },
+                    { header: 'Mfg Date', key: 'manufacture_date' },
+                    { header: 'Qty Produced', key: 'purchased_qty' },
+                    { header: 'Qty Sold', key: 'used_qty' },
+                    { header: 'Closing Balance', key: 'current_balance' },
+                    { header: 'MRP (₹)', key: 'mrp' },
+                    { header: 'Storage Location', key: 'storage_location' },
+                    { header: 'Remarks', key: 'remarks' },
+                    { header: 'Actions', key: 'actions' }
+                ];
+            } else {
+                // Raw Materials & Other
+                return [
+                    { header: 'ID', key: 'id' },
+                    { header: 'Name', key: 'name' },
+                    { header: 'Category', key: 'category' },
+                    { header: 'Unit', key: 'unit' },
+                    { header: 'Opening Stock', key: 'opening_stock' },
+                    { header: 'Purchased Qty', key: 'purchased_qty' },
+                    { header: 'Total Stock', key: 'total_stock' }, // Auto calc
+                    { header: 'Used Qty', key: 'used_qty' },
+                    { header: 'Balance', key: 'current_balance' },
+                    { header: 'Min Level', key: 'min_threshold' },
+                    { header: 'Supplier', key: 'supplier' },
+                    { header: 'Batch No', key: 'batch_no' },
+                    { header: 'Expiry', key: 'expiry_date' },
+                    { header: 'Remarks', key: 'remarks' },
+                    { header: 'Actions', key: 'actions' }
+                ];
+            }
+        }
+
+        function renderMaterials() {
+            const tbody = document.getElementById('materialsTableBody');
+            const thead = document.querySelector('.table thead tr');
+            const category = document.getElementById('categoryFilter').value || 'raw_materials'; // Default to raw if all
+
+            // Update Headers
+            const columns = getColumns(category);
+            thead.innerHTML = columns.map(col => `<th>${col.header}</th>`).join('');
+
+            if (materials.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${columns.length}" style="text-align: center;">No materials found</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = materials.map(material => {
+                const status = getStockStatus(material);
+                const isAdmin = auth.isAdmin();
+
+                // Calculate Total Stock for display (Opening + Purchased)
+                // Note: material.purchased_qty comes from backend aggregation
+                const totalStock = (material.opening_stock || 0) + (material.purchased_qty || 0);
+
+                let actions = `
+                    <button onclick="openTakeOutModal(${material.id})" class="btn btn-warning" style="padding: 5px 10px; font-size: 12px; margin-right: 5px;">TakeOut</button>
+                    <a href="/materials/detail.html?id=${material.id}" class="btn btn-primary" style="padding: 5px 10px; font-size: 12px; margin-right: 5px;">View</a>
+                `;
+
+                if (isAdmin) {
+                    actions = `
+                        <button onclick="openReceiveModal(${material.id})" class="btn btn-success" style="padding: 5px 10px; font-size: 12px; margin-right: 5px;">Recv</button>
+                        ${actions}
+                        <button onclick="openEditModal(${material.id})" class="btn btn-secondary" style="padding: 5px 10px; font-size: 12px; margin-right: 5px;">Edit</button>
+                        <button onclick="deleteMaterial(${material.id})" class="btn btn-danger" style="padding: 5px 10px; font-size: 12px;">Del</button>
+                    `;
+                }
+
+                // Map data to columns
+                return `<tr>` + columns.map(col => {
+                    if (col.key === 'actions') return `<td>${actions}</td>`;
+                    if (col.key === 'category') return `<td>${formatCategory(material.category)}</td>`;
+                    if (col.key === 'current_balance') return `<td class="${status.class}">${material.current_balance}</td>`;
+                    if (col.key === 'total_stock') return `<td>${totalStock}</td>`;
+                    if (col.key === 'name') return `<td><a href="/materials/detail.html?id=${material.id}" style="color: #007bff; text-decoration: none;">${material.name}</a></td>`;
+
+                    // Default
+                    return `<td>${material[col.key] || '-'}</td>`;
+                }).join('') + `</tr>`;
+            }).join('');
+        }
+
+        // Add Material
+        document.getElementById('addMaterialForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            // Numeric conversions
+            ['current_balance', 'min_threshold', 'purchase_price', 'opening_stock', 'mrp'].forEach(f => {
+                if (data[f]) data[f] = parseFloat(data[f]) || 0;
+            });
+
+            // For new items, if opening stock is set, set current_balance to it
+            if (data.opening_stock > 0 && !data.current_balance) {
+                data.current_balance = data.opening_stock;
+            }
+
+            try {
+                await api.post('/materials', data);
+                showToast('Material created successfully');
+                closeModal('addMaterialModal');
+                e.target.reset();
+                loadMaterials();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        // Window functions for actions
+        window.openEditModal = function (id) {
+            const material = materials.find(m => m.id === id);
+            if (!material) return;
+
+            document.getElementById('editId').value = material.id;
+            document.getElementById('editName').value = material.name;
+            document.getElementById('editCategory').value = material.category;
+            document.getElementById('editUnit').value = material.unit;
+            document.getElementById('editThreshold').value = material.min_threshold;
+            document.getElementById('editPrice').value = material.purchase_price || 0;
+
+            // New fields
+            if (document.getElementById('editTypeSize')) document.getElementById('editTypeSize').value = material.type_size || '';
+            if (document.getElementById('editVariant')) document.getElementById('editVariant').value = material.variant || '';
+            if (document.getElementById('editOpeningStock')) document.getElementById('editOpeningStock').value = material.opening_stock || 0;
+            if (document.getElementById('editSupplier')) document.getElementById('editSupplier').value = material.supplier || '';
+            if (document.getElementById('editBatchNo')) document.getElementById('editBatchNo').value = material.batch_no || '';
+            if (document.getElementById('editExpiryDate')) document.getElementById('editExpiryDate').value = material.expiry_date || '';
+            if (document.getElementById('editMfgDate')) document.getElementById('editMfgDate').value = material.manufacture_date || '';
+            if (document.getElementById('editMrp')) document.getElementById('editMrp').value = material.mrp || 0;
+            if (document.getElementById('editLocation')) document.getElementById('editLocation').value = material.storage_location || '';
+            if (document.getElementById('editRemarks')) document.getElementById('editRemarks').value = material.remarks || '';
+
+            // Update visibility
+            updateFormFields('edit');
+
+            document.getElementById('editMaterialModal').style.display = 'block';
+        };
+
+        window.openReceiveModal = function (id) {
+            document.getElementById('receiveId').value = id;
+            document.getElementById('receiveStockModal').style.display = 'block';
+        };
+
+        window.openTakeOutModal = function (id) {
+            const material = materials.find(m => m.id === id);
+            if (!material) return;
+
+            document.getElementById('takeOutId').value = id;
+            document.getElementById('availableStock').value = `${material.current_balance} ${material.unit}`;
+            document.getElementById('takeOutModal').style.display = 'block';
+        };
+
+        // Edit Form Submit
+        document.getElementById('editMaterialForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                await api.put(`/materials/${data.id}`, data);
+                showToast('Material updated successfully');
+                closeModal('editMaterialModal');
+                loadMaterials();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        // Receive Form Submit
+        document.getElementById('receiveStockForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData);
+
+            try {
+                await api.post(`/materials/${data.id}/movement`, {
+                    type: 'in',
+                    quantity: parseFloat(data.quantity),
+                    reason: data.reason,
+                    reference: data.reference
+                });
+                showToast('Stock received successfully');
+                closeModal('receiveStockModal');
+                e.target.reset();
+                loadMaterials();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        // Take Out Form Submit
+        document.getElementById('takeOutForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData); // id, quantity, purpose, reference
+
+            try {
+                await api.post(`/materials/${data.id}/take-out`, {
+                    quantity: parseFloat(data.quantity),
+                    purpose: data.purpose,
+                    reference: data.reference
+                });
+                showToast('Stock taken out successfully');
+                closeModal('takeOutModal');
+                e.target.reset();
+                loadMaterials();
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        window.deleteMaterial = function (id) {
+            materialToDeleteId = id;
+            document.getElementById('deleteConfirmModal').style.display = 'block';
+        };
+
+        window.closeModal = function (modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        };
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type} show`;
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // Initial load
+        // Initial load handled in init()
+        function getStockStatus(material) {
+            // Note: list.html uses text color classes for the cell, distinct from badges used in detail view
+            if (material.current_balance === 0) {
+                return { class: 'stock-out', text: 'Out of Stock' };
+            } else if (material.current_balance <= material.min_threshold) {
+                return { class: 'stock-low', text: 'Low Stock' };
+            }
+            return { class: 'stock-normal', text: 'In Stock' };
+        }
+
+        function formatCategory(category) {
+            if (!category) return '';
+            return category.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        }
+    </script>
+</body>
+
+</html>

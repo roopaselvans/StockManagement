@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports - Stock Management</title>
+    <link rel="stylesheet" href="/css/main.css">
+    <style>
+        .report-controls {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .report-controls form {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: flex-end;
+        }
+
+        .report-controls .form-group {
+            margin-bottom: 0;
+            flex: 1;
+            min-width: 200px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <h1>Reports</h1>
+        <div class="header-actions">
+            <a href="/dashboard.html" class="btn btn-secondary">Dashboard</a>
+            <button id="logoutBtn" class="btn btn-secondary">Logout</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="report-controls">
+            <form id="reportForm">
+                <div class="form-group">
+                    <label>Report Type</label>
+                    <select id="reportType" name="reportType" required>
+                        <option value="available-stock">Available Stock</option>
+                        <option value="low-stock">Low Stock</option>
+                        <option value="out-of-stock">Out of Stock</option>
+                        <option value="purchase-value">Purchase Value Summary</option>
+                        <option value="sales">Sales Report</option>
+                        <option value="verifications">Verification Report</option>
+                        <option value="movements">Movement History</option>
+                    </select>
+                </div>
+                <div class="form-group" id="periodGroup" style="display: none;">
+                    <label>Period</label>
+                    <select id="period" name="period">
+                        <option value="daily">Daily</option>
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                    </select>
+                </div>
+                <div class="form-group" id="dateGroup" style="display: none;">
+                    <label>Start Date</label>
+                    <input type="date" id="startDate" name="startDate">
+                </div>
+                <div class="form-group" id="endDateGroup" style="display: none;">
+                    <label>End Date</label>
+                    <input type="date" id="endDate" name="endDate">
+                </div>
+                <button type="submit" class="btn btn-primary">Generate Report</button>
+            </form>
+        </div>
+
+        <div id="reportResults" style="display: none;">
+            <div class="card">
+                <div class="card-header">
+                    <span id="reportTitle"></span>
+                    <div style="float: right;">
+                        <button id="exportCsvBtn" class="btn btn-success" style="margin-right: 10px;">Export
+                            CSV</button>
+                        <button id="exportPdfBtn" class="btn btn-danger" style="display: none;">Export PDF</button>
+                    </div>
+                </div>
+                <div id="reportContent"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module">
+        import auth from '/js/auth.js';
+        import api from '/js/api.js';
+
+        auth.requireAuth();
+
+        let currentReport = null;
+        let currentReportType = null;
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            auth.logout();
+        });
+
+        // Show/hide form fields based on report type
+        document.getElementById('reportType').addEventListener('change', (e) => {
+            const reportType = e.target.value;
+            const periodGroup = document.getElementById('periodGroup');
+            const dateGroup = document.getElementById('dateGroup');
+            const endDateGroup = document.getElementById('endDateGroup');
+
+            if (reportType === 'sales') {
+                periodGroup.style.display = 'block';
+                dateGroup.style.display = 'block';
+                endDateGroup.style.display = 'block';
+            } else if (reportType === 'verifications' || reportType === 'movements') {
+                periodGroup.style.display = 'none';
+                dateGroup.style.display = 'block';
+                endDateGroup.style.display = 'block';
+            } else {
+                periodGroup.style.display = 'none';
+                dateGroup.style.display = 'none';
+                endDateGroup.style.display = 'none';
+            }
+        });
+
+        document.getElementById('reportForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const reportType = formData.get('reportType');
+
+            try {
+                let endpoint = `/reports/${reportType}`;
+                const params = new URLSearchParams();
+
+                if (formData.get('period')) {
+                    params.append('period', formData.get('period'));
+                }
+                if (formData.get('startDate')) {
+                    params.append('startDate', formData.get('startDate'));
+                }
+                if (formData.get('endDate')) {
+                    params.append('endDate', formData.get('endDate'));
+                }
+
+                if (params.toString()) {
+                    endpoint += `?${params.toString()}`;
+                }
+
+                currentReport = await api.get(endpoint);
+                currentReportType = reportType;
+                renderReport(reportType, currentReport);
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        function renderReport(type, data) {
+            const resultsDiv = document.getElementById('reportResults');
+            const titleDiv = document.getElementById('reportTitle');
+            const contentDiv = document.getElementById('reportContent');
+
+            const titles = {
+                'available-stock': 'Available Stock Report',
+                'low-stock': 'Low Stock Report',
+                'out-of-stock': 'Out of Stock Report',
+                'purchase-value': 'Purchase Value Summary',
+                'sales': 'Sales Report',
+                'verifications': 'Verification Report',
+                'movements': 'Movement History'
+            };
+
+            titleDiv.textContent = titles[type] || 'Report';
+            resultsDiv.style.display = 'block';
+
+            if (type === 'purchase-value') {
+                contentDiv.innerHTML = `
+                    <p><strong>Total Materials:</strong> ${data.total_materials}</p>
+                    <p><strong>Total Value:</strong> ${formatCurrency(data.total_value)}</p>
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Material</th>
+                                <th>Quantity</th>
+                                <th>Unit Price</th>
+                                <th>Total Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${data.materials.map(m => `
+                                <tr>
+                                    <td>${m.name}</td>
+                                    <td>${m.quantity}</td>
+                                    <td>${formatCurrency(m.unit_price)}</td>
+                                    <td>${formatCurrency(m.total_value)}</td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            } else if (Array.isArray(data)) {
+                if (data.length === 0) {
+                    contentDiv.innerHTML = '<p>No data available</p>';
+                    return;
+                }
+
+                const headers = Object.keys(data[0]);
+                contentDiv.innerHTML = `
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                ${headers.map(h => `<th>${formatHeader(h)}</th>`).join('')}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${data.map(row => `
+                                <tr>
+                                    ${headers.map(h => `<td>${formatValue(row[h], h)}</td>`).join('')}
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                `;
+            } else {
+                contentDiv.innerHTML = '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+            }
+        }
+
+        function formatHeader(header) {
+            return header.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        }
+
+        function formatValue(value, key) {
+            if (value === null || value === undefined) return '-';
+            if (key.includes('date') || key.includes('created_at')) {
+                return new Date(value).toLocaleString();
+            }
+            if (key.includes('price') || key.includes('value')) {
+                return formatCurrency(value);
+            }
+            return value;
+        }
+
+        function formatCurrency(value) {
+            return new Intl.NumberFormat('en-IN', {
+                style: 'currency',
+                currency: 'INR'
+            }).format(value);
+        }
+
+        // Export functions
+        document.getElementById('exportCsvBtn').addEventListener('click', async () => {
+            if (!currentReportType) return;
+
+            try {
+                showToast('Export started...', 'info');
+                const formData = new FormData(document.getElementById('reportForm'));
+                let endpoint = `/reports/${currentReportType}?format=csv`;
+                const params = new URLSearchParams();
+
+                if (formData.get('period')) {
+                    params.append('period', formData.get('period'));
+                }
+                if (formData.get('startDate')) {
+                    params.append('startDate', formData.get('startDate'));
+                }
+                if (formData.get('endDate')) {
+                    params.append('endDate', formData.get('endDate'));
+                }
+
+                if (params.toString()) {
+                    endpoint += `&${params.toString()}`;
+                }
+
+                // Add token for auth
+                endpoint += `&token=${api.getToken()}`;
+
+                // Direct download
+                window.location.href = `http://localhost:3000/api${endpoint}`;
+                showToast('Download started...', 'success');
+            } catch (error) {
+                showToast(error.message || 'Failed to start export', 'error');
+            }
+        });
+
+        document.getElementById('exportPdfBtn').addEventListener('click', async () => {
+            if (!currentReportType) return;
+
+            try {
+                showToast('Export started...', 'info');
+                const formData = new FormData(document.getElementById('reportForm'));
+                let endpoint = `/reports/${currentReportType}?format=pdf`;
+                const params = new URLSearchParams();
+
+                if (formData.get('period')) {
+                    params.append('period', formData.get('period'));
+                }
+                if (formData.get('startDate')) {
+                    params.append('startDate', formData.get('startDate'));
+                }
+                if (formData.get('endDate')) {
+                    params.append('endDate', formData.get('endDate'));
+                }
+
+                if (params.toString()) {
+                    endpoint += `&${params.toString()}`;
+                }
+
+                // Add token for auth
+                endpoint += `&token=${api.getToken()}`;
+
+                // Direct download
+                window.location.href = `http://localhost:3000/api${endpoint}`;
+                showToast('Download started...', 'success');
+            } catch (error) {
+                showToast(error.message || 'Failed to start export', 'error');
+            }
+        });
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type} show`;
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+    </script>
+</body>
+
+</html>

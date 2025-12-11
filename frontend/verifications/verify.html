@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Verification - Stock Management</title>
+    <link rel="stylesheet" href="/css/main.css">
+    <style>
+        .verification-form {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .signature-container {
+            border: 2px dashed #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            margin: 20px 0;
+        }
+
+        .signature-container canvas {
+            width: 100%;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: crosshair;
+        }
+
+        .signature-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="header">
+        <h1>Stock Verification</h1>
+        <div class="header-actions">
+            <a href="/materials/list.html" class="btn btn-secondary">Materials</a>
+            <button id="logoutBtn" class="btn btn-secondary">Logout</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="verification-form">
+            <h2>Verify Stock</h2>
+            <form id="verificationForm">
+                <div class="form-group">
+                    <label>Material *</label>
+                    <select id="materialSelect" name="material_id" required>
+                        <option value="">Select Material</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Verified Quantity *</label>
+                    <input type="number" name="verified_quantity" step="0.01" min="0" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Employee Name *</label>
+                    <input type="text" name="employee_name" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Employee ID *</label>
+                    <input type="text" name="employee_id" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Signature (Type Name) *</label>
+                    <input type="text" name="signature_data" placeholder="Type name as signature" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Section Checked</label>
+                    <input type="text" name="section_checked" placeholder="e.g., Warehouse A, Shelf 3">
+                </div>
+
+                <div class="form-group">
+                    <label>Action Taken</label>
+                    <input type="text" name="action_taken" placeholder="e.g., Recounted, Adjusted stock">
+                </div>
+
+                <div class="form-group">
+                    <label>Remarks</label>
+                    <textarea name="remarks" rows="4"></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Submit Verification</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
+
+    <script type="module">
+        import auth from '/js/auth.js';
+        import api from '/js/api.js';
+        auth.requireAuth();
+
+        let materials = [];
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            auth.logout();
+        });
+        async function loadMaterials() {
+            try {
+                materials = await api.get('/materials');
+                const select = document.getElementById('materialSelect');
+                select.innerHTML = '<option value="">Select Material</option>';
+                materials.forEach(m => {
+                    const option = document.createElement('option');
+                    option.value = m.id;
+                    option.textContent = `${m.name} (${m.current_balance} ${m.unit})`;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        }
+
+
+
+        document.getElementById('verificationForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const formData = new FormData(e.target);
+            const data = {
+                material_id: parseInt(formData.get('material_id')),
+                verified_quantity: parseFloat(formData.get('verified_quantity')),
+                employee_name: formData.get('employee_name'),
+                employee_id: formData.get('employee_id'),
+                signature_data: formData.get('signature_data'),
+                section_checked: formData.get('section_checked') || null,
+                action_taken: formData.get('action_taken') || null,
+                remarks: formData.get('remarks') || null
+            };
+
+            try {
+                await api.post('/verifications', data);
+                showToast('Verification submitted successfully');
+                e.target.reset();
+
+            } catch (error) {
+                showToast(error.message, 'error');
+            }
+        });
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = `toast ${type} show`;
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // Initial load
+        loadMaterials();
+    </script>
+</body>
+
+</html>

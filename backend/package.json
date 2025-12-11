@@ -1,0 +1,27 @@
+{
+  "name": "stock-maintenance-backend",
+  "version": "1.0.0",
+  "description": "Backend API for Stock Maintenance System",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "init-db": "node src/migrations/init.js"
+  },
+  "keywords": ["stock", "inventory", "management"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "sqlite3": "^5.1.6",
+    "jsonwebtoken": "^9.0.2",
+    "bcrypt": "^5.1.1",
+    "xlsx": "^0.18.5",
+    "pdfkit": "^0.13.0",
+    "express-fileupload": "^1.4.3"
+  }
+}
+
